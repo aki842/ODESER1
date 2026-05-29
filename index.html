@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Namibia Highway</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #222;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100%;
+            background: #e1b26f; /* サバンナの大地の色 */
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        /* UI Layer */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        /* スタート画面 */
+        #startScreen {
+            background: rgba(0, 0, 0, 0.75);
+            color: white;
+        }
+        
+        /* アイテム説明エリア */
+        .item-info {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 10px 15px;
+            margin-top: 8px;
+            font-size: 12px;
+            color: #ddd;
+            text-align: left;
+            line-height: 1.5;
+            width: 85%;
+        }
+        .item-info-title {
+            color: #ffcc00;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+
+        /* 車種選択エリア */
+        .car-select-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #ffcc00;
+            margin-top: 15px;
+            margin-bottom: 5px;
+        }
+        .car-selector {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 80%;
+            margin-bottom: 5px;
+        }
+        .car-btn {
+            padding: 10px;
+            font-size: 15px;
+            font-weight: bold;
+            border: 2px solid #555;
+            background: rgba(255,255,255,0.1);
+            color: #ccc;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .car-btn.selected {
+            background: #ffffff;
+            color: #111;
+            border-color: #ffcc00;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.6);
+            transform: scale(1.03);
+        }
+
+        /* 警告メッセージ用 */
+        #carWarning {
+            color: #ff3b30;
+            font-size: 14px;
+            font-weight: bold;
+            height: 20px;
+            margin-bottom: 10px;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        /* HILUX選択時の特大エフェクト */
+        #hiluxEffect {
+            position: absolute;
+            font-size: 50px;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 20px #ffcc00, 3px 3px 0px #ff9800, -3px -3px 0px #f44336;
+            z-index: 30;
+            pointer-events: none;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #hiluxEffect.show {
+            opacity: 1;
+            transform: scale(1.3) rotate(-5deg);
+        }
+
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 80%;
+        }
+        .btn {
+            padding: 12px 20px;
+            font-size: 17px;
+            font-weight: bold;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .btn-easy { background: #4caf50; }
+        .btn-hard { background: #f44336; }
+        .btn-retry { background: #ff9800; margin-top: 25px; padding: 15px 50px; font-size: 22px; width: auto; z-index: 20; }
+
+        /* ゲームクリア画面 */
+        #clearScreen {
+            background: linear-gradient(135deg, rgba(10, 50, 90, 0.95), rgba(20, 110, 70, 0.95));
+            overflow: hidden;
+        }
+        .clear-text {
+            font-size: 38px;
+            font-weight: 900;
+            color: #ffd700;
+            text-shadow: 0 0 15px rgba(255,215,0,0.6), 3px 3px 6px rgba(0,0,0,0.8);
+            margin-bottom: 5px;
+            letter-spacing: 1px;
+            animation: pulse 0.6s infinite alternate ease-in-out;
+            z-index: 15;
+        }
+        .clear-sub-text {
+            font-size: 16px;
+            color: #00ffcc;
+            margin-bottom: 10px;
+            font-weight: bold;
+            z-index: 15;
+            text-shadow: 1px 1px 3px black;
+        }
+        /* 評価ランクの表示スタイル */
+        .clear-rank-text {
+            font-size: 28px;
+            font-weight: bold;
+            color: #ffffff;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            z-index: 15;
+            animation: rankPulse 0.4s infinite alternate ease-in-out;
+        }
+        .final-score {
+            font-size: 26px;
+            font-weight: bold;
+            color: #fff;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 10px 25px;
+            border-radius: 20px;
+            border: 2px solid #ffcc00;
+            z-index: 15;
+            box-shadow: 0 0 15px rgba(255,200,0,0.3);
+        }
+
+        .crowd-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 11;
+        }
+        .happy-person {
+            position: absolute;
+            font-size: 38px;
+            animation: bouncePeople 0.4s infinite alternate ease-in-out;
+            filter: drop-shadow(0 4px 5px rgba(0,0,0,0.4));
+        }
+        .p1 { left: 5%; bottom: 15%; animation-delay: 0s; }
+        .p2 { right: 5%; bottom: 15%; animation-delay: 0.1s; }
+        .p3 { left: 22%; bottom: 12%; animation-delay: 0.2s; font-size: 45px; }
+        .p4 { right: 22%; bottom: 12%; animation-delay: 0.05s; font-size: 45px; }
+        .p5 { left: 10%; bottom: 40%; animation-delay: 0.3s; }
+        .p6 { right: 10%; bottom: 40%; animation-delay: 0.15s; }
+        .p7 { left: 38%; bottom: 8%; animation-delay: 0.25s; font-size: 50px; }
+        
+        .celebration-item {
+            position: absolute;
+            font-size: 28px;
+            top: -50px;
+            animation: fallItems 3s infinite linear;
+        }
+
+        @keyframes bouncePeople {
+            0% { transform: translateY(0) scale(1) rotate(-5deg); }
+            100% { transform: translateY(-25px) scale(1.08) rotate(5deg); }
+        }
+        @keyframes fallItems {
+            0% { transform: translateY(0) rotate(0deg); top: -20px; }
+            100% { transform: translateY(850px) rotate(720deg); }
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.06); }
+        }
+        @keyframes rankPulse {
+            0% { transform: scale(0.95); }
+            100% { transform: scale(1.05); }
+        }
+
+        /* ゲームオーバー画面 */
+        #gameOverScreen {
+            background: rgba(12, 3, 20, 0.96);
+            box-shadow: inset 0 0 100px rgba(138, 43, 226, 0.3);
+        }
+        .horror-text {
+            font-size: 54px;
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            color: #9400d3;
+            text-shadow: 0 0 15px #000, 2px 2px 4px #4b0082, -2px -2px 0px #220033;
+            letter-spacing: 3px;
+            animation: shake 0.2s infinite;
+        }
+
+        /* タイマー・スコア表示 */
+        .game-hud {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .hud-item {
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 12px;
+            border-radius: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        #scoreDisplay.boosted {
+            color: #00ffcc;
+            box-shadow: 0 0 15px #00ffcc;
+            animation: pulse 0.3s infinite alternate;
+        }
+        #timerDisplay.slowed {
+            color: #ff3b30;
+            box-shadow: 0 0 15px #ff3b30;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="hiluxEffect">ᕼIᒪᑌ᙭！</div>
+
+    <div class="game-hud">
+        <div id="scoreDisplay" class="hud-item">SCORE: 0 / 50,000</div>
+        <div id="timerDisplay" class="hud-item">TIME: 0.0s</div>
+    </div>
+    
+    <div id="startScreen" class="screen">
+        <h1 style="font-size: 34px; font-weight: bold; color: #ffcc00; text-shadow: 2px 2px 4px black; letter-spacing: 1px;">Namibia Highway</h1>
+        <p style="font-size: 13px; color: #ddd; margin-top: 3px;">障害物を避け、5万ポイントを溜めてクリアせよ！</p>
+        
+        <div class="item-info">
+            <div class="item-info-title">💎 ITEM SCORE INFO</div>
+            🪙 小コイン (表示1) ･････････ <b>200 pts</b><br>
+            🪙 大コイン (表示5) ･････････ <b>1000 pts</b><br>
+            🕶️ 双眼鏡 ･･･････････････････ <b>3000 pts</b><br>
+            📱 スマホ [×2] ･･･････････････ <b>獲得スコアが2倍になる！</b><br>
+            🐌 ナメクジ ･･････････････････ <b>触るとスピードが2分の1になる！</b>
+        </div>
+        
+        <div class="car-select-title">🚗 SELECT YOUR CAR</div>
+        <div class="car-selector">
+            <button id="carBtn1" class="car-btn selected" onclick="selectCar(1)">1. ᕼIᒪᑌ᙭</button>
+            <button id="carBtn2" class="car-btn" onclick="selectCar(2)">2. PRIUS</button>
+            <button id="carBtn3" class="car-btn" onclick="selectCar(3)">3. HUSTLER</button>
+        </div>
+        
+        <div id="carWarning"></div>
+        
+        <div class="btn-group">
+            <button class="btn btn-easy" onclick="startGame('easy')">Easy ・ 80km/h</button>
+            <button class="btn btn-hard" onclick="startGame('hard')">Hard ・ 120km/h 🔥</button>
+        </div>
+    </div>
+
+    <div id="clearScreen" class="screen hidden">
+        <div class="clear-text">ARRIVE IN WINDHOEK</div>
+        <div class="clear-sub-text">5万点達成！首都ウィントフックに無事到着！🎉</div>
+        <div id="clearRankDisplay" class="clear-rank-text">評価: ？？？</div>
+        <div id="finalScoreDisplay" class="final-score">SCORE: 0</div>
+        
+        <div class="crowd-container">
+            <div class="happy-person p1">🙌🏾</div>
+            <div class="happy-person p2">🙌🏿</div>
+            <div class="happy-person p3">🕺🏾</div>
+            <div class="happy-person p4">💃🏾</div>
+            <div class="happy-person p5">✨</div>
+            <div class="happy-person p6">🎉</div>
+            <div class="happy-person p7">🤩</div>
+            
+            <div class="celebration-item" style="left:10%; animation-delay:0s;">🎉</div>
+            <div class="celebration-item" style="left:30%; animation-delay:1s;">✨</div>
+            <div class="celebration-item" style="left:50%; animation-delay:0.5s;">🌟</div>
+            <div class="celebration-item" style="left:70%; animation-delay:1.8s;">🎉</div>
+            <div class="celebration-item" style="left:90%; animation-delay:1.2s;">✨</div>
+        </div>
+
+        <button class="btn btn-retry" onclick="backToMenu()">MENU</button>
+    </div>
+
+    <div id="gameOverScreen" class="screen hidden">
+        <div class="horror-text">GO TO USAKOS</div>
+        <button class="btn btn-retry" style="background: #4b0082;" onclick="backToMenu()">MENU</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const timerDisplay = document.getElementById('timerDisplay');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const finalScoreDisplay = document.getElementById('finalScoreDisplay');
+    const clearRankDisplay = document.getElementById('clearRankDisplay');
+    
+    const startScreen = document.getElementById('startScreen');
+    const clearScreen = document.getElementById('clearScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const carWarning = document.getElementById('carWarning');
+    const hiluxEffect = document.getElementById('hiluxEffect');
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playBeep(frequency, type, duration, volume = 0.15) {
+        try {
+            if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type; 
+            osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+            return osc;
+        } catch(e) { return null; }
+    }
+
+    const soundSystem = {
+        playStartSound: function() {
+            playBeep(440, 'triangle', 0.12);
+            setTimeout(() => playBeep(554.37, 'triangle', 0.12), 80);
+            setTimeout(() => playBeep(659.25, 'triangle', 0.12), 160);
+            setTimeout(() => playBeep(880, 'triangle', 0.3), 240);
+        },
+        playCoinSound: function() {
+            let mult = scoreBoostEndTime > Date.now() ? 1.5 : 1.0;
+            playBeep(987.77 * mult, 'sine', 0.06, 0.2);
+            setTimeout(() => playBeep(1318.51 * mult, 'sine', 0.12, 0.2), 40);
+        },
+        playBinoSound: function() {
+            const scale = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+            scale.forEach((freq, idx) => {
+                setTimeout(() => playBeep(freq, 'sine', 0.12, 0.25), idx * 40);
+            });
+        },
+        playPhoneSound: function() {
+            playBeep(880, 'square', 0.08, 0.2);
+            setTimeout(() => playBeep(1320, 'square', 0.08, 0.2), 80);
+            setTimeout(() => playBeep(1760, 'square', 0.15, 0.25), 160);
+        },
+        playSlugSound: function() {
+            try {
+                const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            } catch(e){}
+        },
+        playCrashSound: function() {
+            playBeep(180, 'sawtooth', 0.3, 0.4); playBeep(110, 'sawtooth', 0.4, 0.4);
+        },
+        playGameOverSound: function() {
+            playBeep(92.5, 'sawtooth', 1.2, 0.4); playBeep(98.0, 'sawtooth', 1.2, 0.4); 
+            setTimeout(() => {
+                try {
+                    const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 1.0);
+                    gain.gain.setValueAtTime(0.4, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.001, audioCtx.currentTime + 1.0);
+                    osc.connect(gain); gain.connect(audioCtx.destination);
+                    osc.start(); osc.stop(audioCtx.currentTime + 1.0);
+                } catch(e){}
+            }, 200);
+        },
+        playClearSound: function() {
+            const notes = [523.25, 659.25, 783.99, 1046.50];
+            notes.forEach((freq, idx) => {
+                setTimeout(() => playBeep(freq, 'square', 0.15, 0.1), idx * 100);
+            });
+            setTimeout(() => {
+                playBeep(1046.50, 'square', 0.4, 0.15); playBeep(1318.51, 'sine', 0.4, 0.1);
+            }, 400);
+        },
+        playHiluxSound: function() {
+            playBeep(587.33, 'sawtooth', 0.15, 0.3); 
+            setTimeout(() => playBeep(587.33, 'sawtooth', 0.3, 0.3), 150);
+        }
+    };
+
+    const GAME_WIDTH = 450;
+    const GAME_HEIGHT = 800;
+    canvas.width = GAME_WIDTH;
+    canvas.height = GAME_HEIGHT;
+
+    let gameState = 'START'; 
+    let startTime = 0;
+    let timeElapsed = 0.0; 
+    let score = 0;
+    let laneWidth = GAME_WIDTH / 3;
+    let currentDifficulty = 'easy';
+    let selectedCarId = 1;
+
+    let player = {
+        lane: 1, 
+        x: laneWidth * 1 + laneWidth / 2,
+        y: GAME_HEIGHT - 150,
+        targetX: laneWidth * 1 + laneWidth / 2,
+        width: 62,
+        height: 105
+    };
+
+    let obstacles = [];
+    let coins = [];
+    let binoculars = []; 
+    let phones = [];    
+    let slugs = [];     
+    
+    const obstacleColors = ['#ff3b30', '#007aff', '#ffcc00']; 
+    let lastSpawnTime = 0;
+    
+    let spawnInterval = 350; 
+    let baseSpeed = 10;      
+    let gameSpeed = 10;      
+
+    // インターバル出現用管理タイマー
+    let lastBinoSpawnTimeElapsed = 0;  
+    let lastPhoneSpawnTimeElapsed = 0;
+    let lastSlugSpawnTimeElapsed = 0;
+
+    let scoreBoostEndTime = 0;
+    let speedSlowEndTime = 0;
+
+    let crashTime = 0;
+    let environment = [];
+    let speedSigns = []; 
+
+    function initEnvironment() {
+        environment = [];
+        speedSigns = [];
+        // 木を無くし、背景には低い茂みのみを生成
+        for(let i=0; i<8; i++) {
+            environment.push({
+                x: Math.random() * GAME_WIDTH, y: Math.random() * GAME_HEIGHT,
+                size: Math.random() * 15 + 8, type: 'bush'
+            });
+        }
+        for(let i=0; i<1; i++) {
+            speedSigns.push({
+                x: Math.random() > 0.5 ? 25 : GAME_WIDTH - 25, y: Math.random() * GAME_HEIGHT
+            });
+        }
+    }
+
+    function selectCar(carId) {
+        if (carId === 2 || carId === 3) {
+            carWarning.innerText = "その車は違います";
+            selectedCarId = carId; 
+            playBeep(150, 'sawtooth', 0.2, 0.3);
+            carWarning.style.transform = "translateX(5px)";
+            setTimeout(() => carWarning.style.transform = "translateX(0)", 50);
+        } else {
+            carWarning.innerText = "";
+            selectedCarId = carId;
+            hiluxEffect.classList.add('show');
+            soundSystem.playHiluxSound();
+            setTimeout(() => { hiluxEffect.classList.remove('show'); }, 800);
+        }
+        document.getElementById('carBtn1').classList.remove('selected');
+        document.getElementById('carBtn2').classList.remove('selected');
+        document.getElementById('carBtn3').classList.remove('selected');
+        document.getElementById('carBtn' + carId).classList.add('selected');
+        render();
+    }
+
+    window.addEventListener('touchstart', function(e) {
+        if (gameState !== 'PLAYING') return;
+        const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+        const canvasClientWidth = canvas.getBoundingClientRect().width;
+        if (touchX < canvasClientWidth / 2) {
+            if (player.lane > 0) player.lane--;
+        } else {
+            if (player.lane < 2) player.lane++;
+        }
+        player.targetX = laneWidth * player.lane + laneWidth / 2;
+    });
+
+    window.addEventListener('keydown', function(e) {
+        if (gameState !== 'PLAYING') return;
+        if (e.key === 'ArrowLeft' && player.lane > 0) player.lane--;
+        if (e.key === 'ArrowRight' && player.lane < 2) player.lane++;
+        player.targetX = laneWidth * player.lane + laneWidth / 2;
+    });
+
+    function startGame(difficulty) {
+        if (selectedCarId !== 1) {
+            carWarning.innerText = "その車は違います";
+            playBeep(150, 'sawtooth', 0.2, 0.3);
+            return;
+        }
+
+        currentDifficulty = difficulty;
+        gameState = 'PLAYING';
+        
+        if (difficulty === 'hard') { baseSpeed = 13.5; spawnInterval = 280; } 
+        else { baseSpeed = 10; spawnInterval = 350; }
+        gameSpeed = baseSpeed;
+
+        soundSystem.playStartSound();
+
+        startScreen.classList.add('hidden');
+        clearScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        
+        startTime = Date.now();
+        timeElapsed = 0.0; 
+        score = 0;
+        scoreDisplay.innerText = "SCORE: 0 / 50,000"; 
+        scoreDisplay.classList.remove('boosted');
+        timerDisplay.classList.remove('slowed');
+
+        obstacles = []; coins = []; binoculars = []; phones = []; slugs = [];
+        scoreBoostEndTime = 0; speedSlowEndTime = 0;
+
+        // タイマーリセット
+        lastBinoSpawnTimeElapsed = 0;
+        lastPhoneSpawnTimeElapsed = 0;
+        lastSlugSpawnTimeElapsed = 0;
+
+        player.lane = 1; player.x = laneWidth * 1 + laneWidth / 2; player.targetX = player.x;
+        player.y = GAME_HEIGHT - 150;
+        initEnvironment();
+        lastSpawnTime = Date.now();
+        requestAnimationFrame(update);
+    }
+
+    function backToMenu() {
+        gameState = 'START';
+        carWarning.innerText = ""; 
+        selectedCarId = 1; 
+        document.getElementById('carBtn1').classList.add('selected');
+        document.getElementById('carBtn2').classList.remove('selected');
+        document.getElementById('carBtn3').classList.remove('selected');
+        startScreen.classList.remove('hidden');
+        clearScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        timerDisplay.innerText = "TIME: 0.0s";
+        scoreDisplay.innerText = "SCORE: 0 / 50,000";
+        render();
+    }
+
+    function spawnObjects() {
+        if (gameState === 'CRASHING') return; 
+        const lane = Math.floor(Math.random() * 3);
+        const xPos = lane * laneWidth + laneWidth / 2;
+        const rand = Math.random();
+
+        // 1. 双眼鏡 (【変更点】おおよそ10秒に1つ出現)
+        if (timeElapsed - lastBinoSpawnTimeElapsed >= 10.0) {
+            binoculars.push({ x: xPos, y: -50, width: 40, height: 30 });
+            lastBinoSpawnTimeElapsed = timeElapsed;
+            return;
+        }
+
+        // 2. スマホ (おおよそ15秒に1つ出現)
+        if (timeElapsed - lastPhoneSpawnTimeElapsed >= 15.0) {
+            phones.push({ x: xPos, y: -50, width: 35, height: 50 });
+            lastPhoneSpawnTimeElapsed = timeElapsed;
+            return;
+        }
+
+        // 3. ナメクジ (おおよそ20秒に1つ出現)
+        if (timeElapsed - lastSlugSpawnTimeElapsed >= 20.0) {
+            slugs.push({ x: xPos, y: -50, width: 45, height: 25 });
+            lastSlugSpawnTimeElapsed = timeElapsed;
+            return;
+        }
+
+        // 通常枠（障害物 or コイン）
+        if (rand < 0.25) {
+            const color = obstacleColors[Math.floor(Math.random() * obstacleColors.length)];
+            obstacles.push({ x: xPos, y: -100, width: 55, height: 90, color: color });
+        } else {
+            const is1000 = Math.random() < 0.25; // 3:1 の比率
+            coins.push({ 
+                x: xPos, y: -50, 
+                radius: is1000 ? 28 : 18, 
+                // 【変更点】小コイン: 200ポイント、大コイン: 1000ポイント
+                points: is1000 ? 1000 : 200, 
+                color: is1000 ? '#ffd700' : '#f0c243', 
+                is1000: is1000 
+            });
+        }
+    }
+
+    function triggerCrash() {
+        gameState = 'CRASHING';
+        crashTime = Date.now();
+        soundSystem.playCrashSound(); 
+    }
+
+    function update() {
+        if (gameState !== 'PLAYING' && gameState !== 'CRASHING') return;
+
+        let now = Date.now();
+
+        if (gameState === 'CRASHING') {
+            let progress = (now - crashTime) / 1500; 
+            gameSpeed = baseSpeed * 0.08 * (1 - progress); 
+            player.y -= 1.2; 
+
+            if (now - crashTime > 1500) { 
+                gameState = 'GAMEOVER';
+                soundSystem.playGameOverSound(); 
+                gameOverScreen.classList.remove('hidden');
+                return;
+            }
+        } else {
+            timeElapsed = (now - startTime) / 1000;
+            timerDisplay.innerText = "TIME: " + timeElapsed.toFixed(1) + "s";
+            
+            if (speedSlowEndTime > now) {
+                gameSpeed = baseSpeed * 0.5; 
+                timerDisplay.classList.add('slowed');
+            } else {
+                gameSpeed = baseSpeed;
+                timerDisplay.classList.remove('slowed');
+            }
+
+            if (scoreBoostEndTime > now) {
+                scoreDisplay.classList.add('boosted');
+            } else {
+                scoreDisplay.classList.remove('boosted');
+            }
+
+            // クリア判定
+            if (score >= 50000) {
+                gameState = 'CLEAR';
+                soundSystem.playClearSound(); 
+                finalScoreDisplay.innerText = "SCORE: " + score.toLocaleString();
+                
+                // 【変更点】クリアタイムに応じた表記分けの追加
+                if (timeElapsed >= 20.0 && timeElapsed <= 30.0) {
+                    clearRankDisplay.innerText = "評価: 達人！🎖️";
+                    clearRankDisplay.style.color = "#ffcc00";
+                } else if (timeElapsed > 30.0 && timeElapsed <= 40.0) {
+                    clearRankDisplay.innerText = "評価: 並 🙂";
+                    clearRankDisplay.style.color = "#00ffcc";
+                } else if (timeElapsed > 40.0) {
+                    clearRankDisplay.innerText = "安全運転お疲れ様 🚗💨";
+                    clearRankDisplay.style.color = "#fff";
+                } else {
+                    clearRankDisplay.innerText = "評価: 神速！⚡"; // 20秒未満
+                    clearRankDisplay.style.color = "#ff3b30";
+                }
+
+                clearScreen.classList.remove('hidden');
+            }
+
+            player.x += (player.targetX - player.x) * 0.3;
+        }
+
+        environment.forEach(item => {
+            item.y += gameSpeed;
+            if (item.y > GAME_HEIGHT) { item.y = -50; item.x = Math.random() * GAME_WIDTH; }
+        });
+
+        speedSigns.forEach(sign => {
+            sign.y += gameSpeed;
+            if (sign.y > GAME_HEIGHT) {
+                sign.y = -60; sign.x = Math.random() > 0.5 ? 25 : GAME_WIDTH - 25; 
+            }
+        });
+
+        if (gameState === 'PLAYING' && Date.now() - lastSpawnTime > spawnInterval) {
+            spawnObjects();
+            lastSpawnTime = Date.now();
+        }
+
+        // 障害物
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            let o = obstacles[i]; o.y += gameSpeed;
+            if (gameState === 'PLAYING' &&
+                player.x - player.width/2 < o.x + o.width/2 && player.x + player.width/2 > o.x - o.width/2 &&
+                player.y - player.height/2 < o.y + o.height/2 && player.y + player.height/2 > o.y - o.height/2
+            ) { triggerCrash(); }
+            if (o.y > GAME_HEIGHT + 100) obstacles.splice(i, 1);
+        }
+
+        // コイン
+        for (let i = coins.length - 1; i >= 0; i--) {
+            let c = coins[i]; c.y += gameSpeed;
+            if (gameState === 'PLAYING' &&
+                player.x - player.width/2 < c.x + c.radius && player.x + player.width/2 > c.x - c.radius &&
+                player.y - player.height/2 < c.y + c.radius && player.y + player.height/2 > c.y - c.radius
+            ) {
+                let gainedPoints = c.points * (scoreBoostEndTime > Date.now() ? 2 : 1);
+                score += gainedPoints;
+                scoreDisplay.innerText = "SCORE: " + score.toLocaleString() + " / 50,000";
+                soundSystem.playCoinSound(); 
+                coins.splice(i, 1); continue;
+            }
+            if (c.y > GAME_HEIGHT + 50) coins.splice(i, 1);
+        }
+
+        // 双眼鏡
+        for (let i = binoculars.length - 1; i >= 0; i--) {
+            let b = binoculars[i]; b.y += gameSpeed;
+            if (gameState === 'PLAYING' &&
+                player.x - player.width/2 < b.x + b.width/2 && player.x + player.width/2 > b.x - b.width/2 &&
+                player.y - player.height/2 < b.y + b.height/2 && player.y + player.height/2 > b.y - b.height/2
+            ) {
+                // 【変更点】双眼鏡の獲得ポイントを3000ポイントに変更
+                let gainedPoints = 3000 * (scoreBoostEndTime > Date.now() ? 2 : 1);
+                score += gainedPoints;
+                scoreDisplay.innerText = "SCORE: " + score.toLocaleString() + " / 50,000";
+                soundSystem.playBinoSound(); 
+                binoculars.splice(i, 1); continue;
+            }
+            if (b.y > GAME_HEIGHT + 50) binoculars.splice(i, 1);
+        }
+
+        // スマホ
+        for (let i = phones.length - 1; i >= 0; i--) {
+            let p = phones[i]; p.y += gameSpeed;
+            if (gameState === 'PLAYING' &&
+                player.x - player.width/2 < p.x + p.width/2 && player.x + player.width/2 > p.x - p.width/2 &&
+                player.y - player.height/2 < p.y + p.height/2 && player.y + player.height/2 > p.y - p.height/2
+            ) {
+                scoreBoostEndTime = Date.now() + 7000; 
+                soundSystem.playPhoneSound();
+                phones.splice(i, 1); continue;
+            }
+            if (p.y > GAME_HEIGHT + 50) phones.splice(i, 1);
+        }
+
+        // ナメクジ
+        for (let i = slugs.length - 1; i >= 0; i--) {
+            let s = slugs[i]; s.y += gameSpeed;
+            if (gameState === 'PLAYING' &&
+                player.x - player.width/2 < s.x + s.width/2 && player.x + player.width/2 > s.x - s.width/2 &&
+                player.y - player.height/2 < s.y + s.height/2 && player.y + player.height/2 > s.y - s.height/2
+            ) {
+                speedSlowEndTime = Date.now() + 7000; 
+                soundSystem.playSlugSound();
+                slugs.splice(i, 1); continue;
+            }
+            if (s.y > GAME_HEIGHT + 50) slugs.splice(i, 1);
+        }
+
+        render();
+        requestAnimationFrame(update);
+    }
+
+    function render() {
+        ctx.save();
+        if (gameState === 'CRASHING') {
+            let progress = (Date.now() - crashTime) / 1500; if(progress > 1) progress = 1;
+            let zoomFactor = 1 + progress * 2.5; 
+            ctx.translate(player.x, player.y); ctx.scale(zoomFactor, zoomFactor); ctx.translate(-player.x, -player.y);
+        }
+
+        ctx.fillStyle = '#e1b26f'; ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        // 背景 (ブッシュのみ)
+        environment.forEach(item => {
+            ctx.fillStyle = '#6b8e23';
+            ctx.beginPath(); ctx.arc(item.x, item.y, item.size, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // 制限標識
+        speedSigns.forEach(sign => {
+            ctx.strokeStyle = '#777'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(sign.x, sign.y); ctx.lineTo(sign.x, sign.y + 40); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e60012'; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.arc(sign.x, sign.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#000'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('60', sign.x, sign.y);
+        });
+
+        // 白線
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)'; ctx.lineWidth = 4; ctx.setLineDash([20, 20]); ctx.beginPath();
+        ctx.moveTo(laneWidth, 0); ctx.lineTo(laneWidth, GAME_HEIGHT); ctx.moveTo(laneWidth * 2, 0); ctx.lineTo(laneWidth * 2, GAME_HEIGHT);
+        ctx.stroke(); ctx.setLineDash([]);
+
+        // コイン
+        coins.forEach(c => {
+            ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y, c.radius * 0.7, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.font = `bold ${c.is1000 ? 22 : 14}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(c.is1000 ? '5' : '1', c.x, c.y);
+        });
+
+        // 双眼鏡
+        binoculars.forEach(b => {
+            ctx.fillStyle = '#4a90e2'; drawRoundedRect(ctx, b.x - 18, b.y - 15, 15, 30, 4); ctx.fill();
+            drawRoundedRect(ctx, b.x + 3, b.y - 15, 15, 30, 4); ctx.fill();
+            ctx.fillStyle = '#333'; ctx.fillRect(b.x - 4, b.y - 5, 8, 10);
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x - 10, b.y + 8, 4, 0, Math.PI*2); ctx.arc(b.x + 11, b.y + 8, 4, 0, Math.PI*2); ctx.fill();
+        });
+
+        // スマホ
+        phones.forEach(p => {
+            ctx.fillStyle = '#333'; drawRoundedRect(ctx, p.x - p.width/2, p.y - p.height/2, p.width, p.height, 6); ctx.fill();
+            ctx.fillStyle = '#00ffcc'; ctx.fillRect(p.x - p.width/2.5, p.y - p.height/2.5, p.width*0.8, p.height*0.65);
+            ctx.fillStyle = '#000'; ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('×2', p.x, p.y - 2);
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y + p.height/2 - 4, 2, 0, Math.PI*2); ctx.fill();
+        });
+
+        // ナメクジ
+        slugs.forEach(s => {
+            ctx.fillStyle = '#966f33'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 4, 20, 8, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#cca464'; ctx.beginPath(); ctx.arc(s.x - 4, s.y - 2, 11, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#6d4c17'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.strokeStyle = '#966f33'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(s.x + 14, s.y); ctx.lineTo(s.x + 18, s.y - 6);
+            ctx.moveTo(s.x + 10, s.y + 2); ctx.lineTo(s.x + 13, s.y - 8); ctx.stroke();
+        });
+
+        // 障害物
+        obstacles.forEach(o => {
+            ctx.fillStyle = o.color; drawRoundedRect(ctx, o.x - o.width/2, o.y - o.height/2, o.width, o.height, 10); ctx.fill();
+            ctx.fillStyle = '#444'; ctx.fillRect(o.x - o.width/2.5, o.y - o.height/4, o.width * 0.8, o.height * 0.2);
+            ctx.fillStyle = '#fff'; ctx.fillRect(o.x - o.width/2.5, o.y + o.height/2 - 10, 10, 5); ctx.fillRect(o.x + o.width/2.5 - 10, o.y + o.height/2 - 10, 10, 5);
+        });
+
+        // プレイヤー (HILUX)
+        let px = player.x - player.width / 2;
+        let py = player.y - player.height / 2;
+        let pw = player.width; let ph = player.height;
+        ctx.fillStyle = '#ffffff'; drawRoundedRect(ctx, px, py, pw, ph, 12); ctx.fill();
+        ctx.strokeStyle = '#ccc'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#333'; ctx.fillRect(px + pw*0.1, py + ph*0.25, pw*0.8, ph*0.15);
+        ctx.fillStyle = '#aaa'; ctx.fillRect(px + pw*0.1, py + ph*0.65, pw*0.8, ph*0.25);
+        ctx.fillStyle = '#ffffd0'; ctx.beginPath(); ctx.arc(px + pw*0.2, py + 8, 6, 0, Math.PI*2); ctx.arc(px + pw*0.8, py + 8, 6, 0, Math.PI*2); ctx.fill();
+
+        ctx.restore(); 
+
+        if (gameState === 'CRASHING') {
+            let progress = (Date.now() - crashTime) / 1500;
+            ctx.fillStyle = `rgba(255, 0, 0, ${0.5 * (1 - progress)})`; ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+        }
+    }
+
+    function drawRoundedRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath(); ctx.moveTo(x + radius, y); ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius); ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height); ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius); ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y); ctx.closePath();
+    }
+
+    render();
+</script>
+
+</body>
+</html>
